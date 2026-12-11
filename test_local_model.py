@@ -36,8 +36,8 @@ class LocalModelTests(unittest.TestCase):
                  patch.object(app, 'qwen35_available', return_value=True), patch.object(app.subprocess, 'Popen') as launch:
                 app.start_model('qwen35')
                 args = launch.call_args.args[0]
-                self.assertEqual(args[args.index('-c')+1], '8192')
-                self.assertEqual(args[args.index('--parallel')+1], '1')
+                self.assertEqual(args[args.index('-c')+1], '32768')
+                self.assertEqual(args[args.index('--parallel')+1], '2')
                 self.assertEqual(args[args.index('--host')+1], '127.0.0.1')
                 self.assertIn('--mmproj', args)
                 self.assertIn('{"enable_thinking":false}', args)

@@ -83,8 +83,8 @@ def reminder(task, key, day):
         db.execute('CREATE TABLE IF NOT EXISTS briefing_runs(day TEXT PRIMARY KEY,session_id INTEGER)')
         existing=db.execute('SELECT session_id FROM briefing_runs WHERE day=?',(key,)).fetchone()
         if existing: return existing[0]
-        sid=db.execute('INSERT INTO sessions(title,created) VALUES(?,?)',(day+' '+task['name'],app.now())).lastrowid
-        mid=db.execute('INSERT INTO messages(session_id,role,content,image,sources,created) VALUES(?,?,?,?,?,?)',(sid,'assistant','定时提醒：'+task['prompt'],'','[]',app.now())).lastrowid
+        sid=app.create_session(db,day+' '+task['name'])
+        mid=app.store_message(db,sid,'assistant','定时提醒：'+task['prompt'])
         app.memory_engine.index(db,'message',mid,sid,task['prompt'])
         db.execute('INSERT INTO briefing_runs VALUES(?,?)',(key,sid))
         return sid

@@ -166,7 +166,7 @@ class SearchTests(unittest.TestCase):
             with app.database() as db:
                 sid=db.execute('INSERT INTO sessions(title,created) VALUES(?,?)',('天气测试',app.now())).lastrowid
             response=app.chat(sid,'今天天气怎么样',None,'gemma',True)
-            self.assertIn('本轮尚未获取到当前位置',response['answer'])
+            self.assertEqual(response['answer'],websearch.WEATHER_CLARIFICATION)
             search.assert_not_called()
             generate.assert_not_called()
 

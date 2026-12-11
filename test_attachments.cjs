@@ -7,7 +7,7 @@ const nodes = new Map(), listeners = {}, calls = [];
 function node(id) {
   if (!nodes.has(id)) nodes.set(id, {
     value: id === 'mode' ? 'text' : '', files: [], disabled: false, hidden: true,
-    textContent: '', style: {}, handlers: {},
+    textContent: '', style: {}, handlers: {}, children: [],
     classList: { add() {}, remove() {} }, append() {}, replaceChildren() {},
     focus() {}, click() {}, querySelector() { return null; },
     addEventListener(name, fn) { this.handlers[name] = fn; },
@@ -50,6 +50,9 @@ async function drop(files, items = []) {
 (async () => {
   const pdf = { name: 'paper.pdf', type: 'application/pdf', size: 40 };
   await drop([pdf]);
+  assert.equal(calls.length,0,'Wait for the initial conversation before accepting an attachment');
+  vm.runInContext('session=1;updateControls()',context);
+  await drop([pdf]);
   assert.equal(vm.runInContext('attachedDoc.name', context), 'paper.pdf');
   assert.equal(calls[0].url, '/api/document');
   assert.equal(calls.some(c => c.url === '/api/chat'), false, 'Attaching must not auto-send a question');
@@ -59,11 +62,11 @@ async function drop(files, items = []) {
   assert.equal(vm.runInContext('attachedDoc.name', context), 'paper.pdf');
   await drop([], [{ webkitGetAsEntry: () => ({ isDirectory: true }) }]);
   assert.equal(vm.runInContext('attachedDoc.name', context), 'paper.pdf');
-  vm.runInContext('busy=true', context);
+  vm.runInContext('activeRequests.set(turnKey(session,workMode),{})', context);
   const before = calls.length;
   await drop([pdf]);
   assert.equal(calls.length, before, 'No new upload while a reply is being generated');
-  vm.runInContext('busy=false', context);
+  vm.runInContext('activeRequests.clear()', context);
   const image = { name: 'screen.png', type: '', size: 100 };
   await drop([image]);
   assert.equal(vm.runInContext('attachedDoc', context), null);

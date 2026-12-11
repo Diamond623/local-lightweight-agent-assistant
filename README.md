@@ -2,6 +2,12 @@
 
 Aurora 是运行在 Apple Silicon Mac 上的本地 AI 助手。界面由 Swift / WebKit 与本地 Python 服务组成；模型推理由本机 `llama-server` 提供。支持模型切换、文档和图片附件、按需联网、账号与会话管理、长期记忆和需用户确认的项目工具。模型权重、用户聊天与账号数据不在仓库中。
 
+## 本次更新
+
+- 聊天与工作模式分别保留会话。后台回复期间可以切换对话，并在另一段对话发送消息。同一模型繁忙时，界面会显示排队状态。
+- 切回会话时恢复草稿附件和阅读位置。附件在当前窗口内暂存。
+- 添加本地图片和视频生成入口、离线公式渲染，以及文档抽取和天气路由改进。
+
 ## 运行环境
 
 - macOS（Apple Silicon）；Xcode Command Line Tools（含 `swiftc`、`codesign`）；Homebrew Python 3 和 `llama-server`。部分工具调用固定使用 `/opt/homebrew/bin`，因此当前版本针对 Apple Silicon Homebrew 安装设计。
@@ -28,7 +34,7 @@ python3 scripts/build_native.py
 python3 package_macos.py --zip-only
 ```
 
-最后一步在 `dist/` 生成**不含模型与用户数据**的 macOS 安装 ZIP；如需 DMG，去掉 `--zip-only`。原开发记录保存在 `docs/history.md`。本项目目前只支持 macOS，未提供 Windows 安装包或自动更新发布流程。
+最后一步默认在仓库上一级的 `deliverables/Aurora-macOS/` 生成**不含模型与用户数据**的 macOS 安装 ZIP；如需 DMG，去掉 `--zip-only`。原开发记录保存在 `docs/history.md`。本项目目前只支持 macOS，未提供 Windows 安装包或自动更新发布流程。
 
 ## 本地数据与安全
 

@@ -30,6 +30,8 @@ class PlaceSearchTests(unittest.TestCase):
         for q in ('今天好冷', 'Aurora 今天好冷', '现在真冷', '今天有点热'):
             self.assertEqual(weather.request_for(q, []), {'city': None, 'day': 0}, q)
             self.assertEqual(conversation.route(q, True), 'search', q)
+        for q in ('我这冷不冷', '这儿今晚会不会下雨', '目前冷不冷'):
+            self.assertEqual(weather.request_for(q, []), {'city': None, 'day': 0}, q)
         for q in ('今天脑子转不动了', '写一段今天好冷的文案', '天气模型的原理是什么'):
             self.assertIsNone(weather.request_for(q, []), q)
             self.assertEqual(conversation.route(q, True), 'local', q)
@@ -62,7 +64,7 @@ class PlaceSearchTests(unittest.TestCase):
             with patch.object(app,'model_info',return_value=None), patch.object(app,'search_web') as forbidden:
                 missing=app.chat(sid,'今天好冷',None,'gemma',True)
             forbidden.assert_not_called()
-            self.assertIn('不会沿用之前保存的城市',missing['answer'])
+            self.assertEqual(missing['answer'], weather.CLARIFY)
             with patch.object(app,'model_info',return_value=None), patch.object(app,'search_web') as forbidden:
                 offline=app.chat(sid,'今天好冷',None,'gemma',False)
             forbidden.assert_not_called()
@@ -75,6 +77,26 @@ class PlaceSearchTests(unittest.TestCase):
         self.assertEqual(weather.request_for('珠海今天天气怎么样',[]),{'city':'珠海','day':0})
         self.assertEqual(weather.request_for('广州呢',[{'role':'user','content':'珠海今天天气怎么样'}]),{'city':'广州','day':0})
         self.assertIsNone(weather.request_for('天气模型的原理是什么',[]))
+
+    def test_evening_forecast_keeps_period_after_location_clarification(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(app, 'DATA', Path(tmp)), \
+             patch.object(app, 'model_info', return_value='fixture'), patch.object(app, 'start_model'), \
+             patch.object(app, 'schedule_summary'):
+            with app.database() as db:
+                sid = db.execute('INSERT INTO sessions(title,created) VALUES(?,?)', ('新对话', app.now())).lastrowid
+            first = app.chat(sid, '明晚会不会下雨', None, 'gemma', True)
+            self.assertEqual(first['answer'], weather.CLARIFY)
+            previous = [{'role': 'assistant', 'content': first['answer']}, {'role': 'user', 'content': '明晚会不会下雨'}]
+            self.assertEqual(weather.request_for('我在广州', previous), {'city': '广州', 'day': 1})
+
+            def complete(url, payload, timeout):
+                answer = '{"places":["广州"],"topic":""}' if payload['max_tokens'] == 250 else '测试预报'
+                return {'choices': [{'message': {'content': answer}, 'finish_reason': 'stop'}]}
+
+            sources = [{'title': '广州天气', 'url': 'https://example.org/weather', 'content': '测试预报', 'read': True}]
+            with patch.object(app, 'request_json', side_effect=complete), patch.object(app, 'search_web', return_value=sources) as search:
+                app.chat(sid, '我在广州', None, 'gemma', True)
+                search.assert_called_once_with('广州 明晚天气 气温 降水', ['广州'])
 
     def test_new_tasks_are_not_weather_followups(self):
         for previous in ([{'role':'assistant','content':'成都天气预报'},{'role':'user','content':'成都明天天气怎么样'}],[{'role':'assistant','content':weather.CLARIFY},{'role':'user','content':'明天天气怎么样'}]):

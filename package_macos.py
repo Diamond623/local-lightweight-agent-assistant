@@ -11,7 +11,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parent
 RUNTIME = (
-    'app.py', 'account_client.py', 'agent.py', 'auth.py', 'auto_memory.py',
+    'app.py', 'local_media.py', 'media_worker.py', 'download_local_media_fast.py', 'account_client.py', 'agent.py', 'auth.py', 'auto_memory.py',
     'conversation.py', 'daily_briefing.py', 'data_paths.py', 'desktop_control.py',
     'documents.py', 'generation.py', 'memory_engine.py', 'memory_worker.py',
     'projects.py', 'resource_monitor.py', 'scheduled_tasks.py', 'search_plan.py',
@@ -21,7 +21,9 @@ RUNTIME = (
     'Download-Model.command', 'download_model.py',
     'Prepare-Documents.command', 'Clean-Unused-Models.command',
     'cleanup_unused_models.py', 'Install-Daily-Briefing.command',
-    'install_briefing.py',
+    'install_briefing.py', 'humanities.py', 'system_info.py',
+    'Download-Sparse-Model.command', 'download_sparse_model.py', 'download_local_media.py',
+    *(str(p.relative_to(ROOT)) for p in sorted((ROOT / 'resources/humanities/fushengliuji').glob('*')) if p.is_file()),
 )
 GUIDE = '''Aurora · macOS 安装说明
 
@@ -87,7 +89,7 @@ def build(output: Path, dmg: bool = True) -> list[Path]:
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output', type=Path, default=ROOT / 'dist')
+    parser.add_argument('--output', type=Path, default=ROOT.parent / 'deliverables' / 'Aurora-macOS')
     parser.add_argument('--zip-only', action='store_true')
     args = parser.parse_args()
     build(args.output, not args.zip_only)

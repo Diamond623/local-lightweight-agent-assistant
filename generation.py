@@ -76,11 +76,12 @@ def _receive(request, timeout, cancelled, lines=False):
 
 def prepare_payload(url, payload, cancelled):
     """Count the actual rendered Qwen prompt; never truncate the current question."""
-    if payload.get('model') != 'aurora-qwen27b':
+    sparse = payload.get('model') == 'aurora-qwen35-moe'
+    if not sparse and payload.get('model') != 'aurora-qwen27b':
         return payload
     payload = dict(payload)
     kwargs = dict(payload.get('chat_template_kwargs', {}))
-    thinking = kwargs.get('enable_thinking') is True
+    thinking = not sparse and kwargs.get('enable_thinking') is True
     kwargs['enable_thinking'] = thinking
     payload['chat_template_kwargs'] = kwargs
     payload['reasoning_budget_tokens'] = 1024 if thinking else 0
@@ -89,11 +90,11 @@ def prepare_payload(url, payload, cancelled):
     base = url.rsplit('/v1/', 1)[0]
     request = urllib.request.Request(base + '/props')
     settings = json.loads(b''.join(_receive(request, 10, cancelled)))
-    context = min(8192, settings.get('default_generation_settings', {}).get('n_ctx', 2048))
+    context = min(4096 if sparse else 8192, settings.get('default_generation_settings', {}).get('n_ctx', 2048))
     # Honor the running server, including a previous 2048-context instance.
     if thinking and context < 8192:
         raise ValueError('深度思考需要 8192 上下文，请重启 27B 模型加载新配置。原对话已保留。')
-    output_limit = 3072 if thinking else 2048
+    output_limit = 1024 if sparse else 3072 if thinking else 2048
     payload['max_tokens'] = min(max(1, int(payload.get('max_tokens', output_limit))), output_limit,
                                 context * 3 // 8 if thinking else max(1, context // 4))
     available = context - payload['max_tokens'] - 64
@@ -108,7 +109,7 @@ def prepare_payload(url, payload, cancelled):
         if len(messages) > 2:
             del messages[1:min(3, len(messages)-1)]
         else:
-            raise ValueError(f'27B 深度模式的 {context} token 上下文已满（已为输出预留 {payload["max_tokens"]} token），请缩短问题、附件或搜索资料，或切换到其他模型。若刚更新配置，请重启模型。原对话已保留。')
+            raise ValueError(f'{"35B 稀疏模式" if sparse else "27B 深度模式"}的 {context} token 上下文已满（已为输出预留 {payload["max_tokens"]} token），请缩短问题、附件或搜索资料，或切换到其他模型。若刚更新配置，请重启模型。原对话已保留。')
     payload['messages'] = messages
     return payload
 

@@ -1,7 +1,6 @@
 """Local daily briefing runner; public searches only, shared Aurora history."""
 import datetime as dt
 import fcntl
-import json
 from pathlib import Path
 import subprocess
 import sys
@@ -61,9 +60,9 @@ def produce(day, task_prompt=None, online=True, run_key=None, name="每日简报
         with app.database() as db:
             existing=db.execute('SELECT session_id FROM briefing_runs WHERE day=?',(key,)).fetchone()
             if existing: return existing[0]
-            sid=db.execute('INSERT INTO sessions(title,created) VALUES(?,?)',(day+' '+name,app.now())).lastrowid
+            sid=app.create_session(db,day+' '+name)
             for role,content,refs in [('user',task_prompt or '每日定时任务：'+day+' 新闻简报',[]),('assistant',answer,sources)]:
-                mid=db.execute('INSERT INTO messages(session_id,role,content,image,sources,created) VALUES(?,?,?,?,?,?)',(sid,role,content,'',json.dumps(refs),app.now())).lastrowid
+                mid=app.store_message(db,sid,role,content,sources=refs)
                 app.memory_engine.index(db,'message',mid,sid,content)
             db.execute('INSERT INTO briefing_runs VALUES(?,?)',(key,sid))
         return sid

@@ -11,7 +11,7 @@ if [[ ! -x "Aurora.app/Contents/MacOS/Aurora" ]]; then
         exit 1
     fi
 fi
-python3 app.py
+/opt/homebrew/bin/python3 app.py
 if (( $? != 0 )); then
     read "reply?启动失败，请截图上方错误后按回车退出…"
 fi

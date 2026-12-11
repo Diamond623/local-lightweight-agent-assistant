@@ -167,7 +167,7 @@ class ChatImprovementsTests(unittest.TestCase):
 class IdleSummaryTests(unittest.TestCase):
     def test_auto_summary_does_not_take_chat_lock_immediately(self):
         done=threading.Event()
-        with patch.object(app,'SUMMARY_IDLE_SECONDS',.15),patch.object(app,'LAST_INTERACTION',time.monotonic()),patch.object(app,'summarize_session',side_effect=lambda *args:(done.set() or False)) as summary:
+        with patch.object(app,'SUMMARY_IDLE_SECONDS',.15),patch.object(app,'LAST_INTERACTION',time.monotonic()),patch.object(app,'summarize_session',side_effect=lambda *args, **kwargs:(done.set() or False)) as summary:
             self.assertTrue(app.schedule_summary(1,'gemma'))
             acquired=app.CHAT_LOCK.acquire(blocking=False)
             self.assertTrue(acquired)

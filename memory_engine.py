@@ -128,7 +128,10 @@ def recall(db, query, session_id, budget=1800):
     if tokens:
         expression = ' OR '.join('"' + t.replace('"', '""') + '"' for t in tokens)
         hits = db.execute('''SELECT kind,source_id,session_id,content,bm25(memory_fts) AS rank
-          FROM memory_fts WHERE memory_fts MATCH ? ORDER BY rank LIMIT 30''', (expression,)).fetchall()
+          FROM memory_fts WHERE memory_fts MATCH ? AND (kind='note' OR EXISTS (
+            SELECT 1 FROM sessions AS source WHERE source.id=memory_fts.session_id
+            AND source.conversation_mode=COALESCE((SELECT conversation_mode FROM sessions WHERE id=?),'chat')
+          )) ORDER BY rank LIMIT 30''', (expression,session_id)).fetchall()
         # Rank notes and summaries slightly above raw exchanges at comparable relevance.
         hits = sorted(hits, key=lambda r: r['rank'] * (1.3 if r['kind'] == 'note' else 1.1 if r['kind'] == 'summary' else 1))
         # Reserve space for a relevant summary instead of filling every slot with

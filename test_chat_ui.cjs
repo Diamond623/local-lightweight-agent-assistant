@@ -3,7 +3,10 @@ class Element{
  constructor(tag='div'){this.tagName=tag.toUpperCase();this.children=[];this.style={};this.className='';this._text='';this.value='';this.checked=false;this.hidden=false;this.disabled=false;this.handlers={};this.classList={add:c=>{if(!this.className.split(' ').includes(c))this.className+=' '+c;},remove:c=>{this.className=this.className.split(' ').filter(x=>x!==c).join(' ');}};}
  set textContent(v){this._text=String(v);this.children=[];}get textContent(){return this._text+this.children.map(c=>c.textContent).join('');}
  set innerHTML(v){throw Error('Untrusted HTML parsing must not be used by the chat renderer');}
- append(...els){for(const e of els){e.parent=this;this.children.push(e);}}replaceChildren(...els){this._text='';this.children=[];this.append(...els);}
+ append(...els){for(const e of els){
+  if(e.tagName==='#FRAGMENT'){this.append(...e.children);e.children=[];}
+  else{e.parent=this;this.children.push(e);}
+ }}replaceChildren(...els){this._text='';this.children=[];this.append(...els);}
  cloneNode(deep){const n=new Element(this.tagName);n.className=this.className;n._text=this._text;if(deep)n.append(...this.children.map(c=>c.cloneNode(true)));return n;}removeAttribute(){}
  addEventListener(k,f){this.handlers[k]=f;}showModal(){this.open=true;}close(){this.open=false;}focus(){}select(){}remove(){if(this.parent)this.parent.children=this.parent.children.filter(c=>c!==this);}
  querySelector(selector){const cls=selector.startsWith('.')?selector.slice(1):null;return this.children.find(c=>cls&&c.className.split(' ').includes(cls))||null;}
@@ -27,6 +30,7 @@ const context=vm.createContext({document:{getElementById:node,querySelector:()=>
  let index=0;const reader={async read(){if(index<chunks.length)return{value:chunks[index++],done:false};if(behavior==='pending'&&index++===chunks.length)return new Promise(resolve=>pendingRead=resolve);return{done:true};},async cancel(){this.cancelled=true;},releaseLock(){this.released=true;}};lastReader=reader;
  return{ok:true,body:{getReader:()=>reader}};
 }});
+context.document.createDocumentFragment=()=>new Element('#fragment');
 let source=fs.readFileSync(path.join(__dirname,'index.html'),'utf8').split('<script>')[1].split('</script>')[0];source=source.slice(0,source.lastIndexOf('(async()=>{try{const info='));vm.runInContext(source,context);vm.runInContext('session=7',context);
 function all(root){return [root,...root.children.flatMap(all)];}
 if(require.main===module)(async()=>{
@@ -39,11 +43,11 @@ if(require.main===module)(async()=>{
  assert.match(greet('2026-02-04T01:00:00Z').dateText,/04:02交节/);
  assert.match(greet('2026-04-05T01:00:00Z').heading,/清明安好/);
  assert.doesNotMatch(greet('2026-04-05T01:00:00Z').heading,/快乐/);
- assert.match(greet('2026-10-25T01:00:00Z').subtitle,/霜降/);
+ assert.equal(greet('2026-10-25T01:00:00Z').subtitle,vm.runInContext('solarWords("霜降",new Date("2026-10-25T01:00:00Z"))',context));
  assert.match(greet('2026-01-01T01:00:00Z').heading,/元旦快乐/);
  const november=greet('2026-11-11T08:00:00Z');
  assert.equal(november.heading,'下午好，艺焜');
- assert.match(november.subtitle,/一个人的时光|把今天留给自己/);
+ assert.match(november.subtitle,/一个人的时光|购物车/);
  assert.match(november.dateText,/11·11 小彩蛋/);
  assert.doesNotMatch(november.heading,/小彩蛋|安好/);
  assert.equal(vm.runInContext('solarContext(new Date("2026-02-03T20:01:00Z")).current.name',context),'大寒');
@@ -80,7 +84,30 @@ if(require.main===module)(async()=>{
  assert.ok(all(assistant).some(n=>n.tagName==='STRONG'));assert.ok(all(assistant).some(n=>n.tagName==='CODE'));
  assert.equal(all(assistant).some(n=>n.tagName==='SCRIPT'),false);assert.equal(all(assistant).some(n=>n.tagName==='IMG'),false);
  assert.ok(assistant.textContent.includes('<img src=x onerror=bad()>'));assert.ok(assistant.textContent.includes('你好世界'));
- const copy=all(assistant).find(n=>n.tagName==='BUTTON');await copy.onclick();assert.ok(copied[0].includes('const a'));
+ const timers=new Map();let timerId=0;
+ context.setTimeout=callback=>{timers.set(++timerId,callback);return timerId;};
+ context.clearTimeout=id=>timers.delete(id);
+ const copy=assistant._actionsElement.children[0];
+ await copy.onclick();assert.ok(copied[0].includes('const a'));assert.equal(copy.textContent,'已复制');
+ await copy.onclick();assert.equal(timers.size,1,'A second copy renews the confirmation');
+ timers.get(timerId)();assert.equal(copy.textContent,'复制');assert.doesNotMatch(copy.className,/copied/);
+ const codeCopy=all(assistant).find(n=>n.tagName==='BUTTON'&&n.textContent==='复制代码');
+ await codeCopy.onclick();assert.equal(copied.at(-1),'const a = "<script>bad()</script>";\n');
+ assert.match(copy.textContent,/^复制$/);
+ const codePanel=new Element('div');
+ context.codePanel=codePanel;
+ context.codeFixture=['~~~tex','$$','a + b','$$','~~~'].join('\n');
+ vm.runInContext('renderText(codePanel,codeFixture)',context);
+ assert.equal(all(codePanel).find(n=>n.tagName==='CODE').textContent,'$$\na + b\n$$\n');
+ assert.equal(all(codePanel).some(n=>n.tagName==='MATH'),false);
+ node('input').value='  ';node('input').handlers.input();assert.equal(node('send').disabled,true);
+ const welcomePanel=vm.runInContext('createWelcomePanel()',context);
+ const actions=welcomePanel.querySelector('.starters').children;
+ node('input').value='我的原文';actions[1].onclick();
+ assert.equal(node('input').value,'请保留我的原意和语气，润色这段文字：\n我的原文');
+ actions[2].onclick();
+ assert.equal(node('input').value,'请帮我梳理下面的想法，并列出可以先做的一步：\n我的原文');
+ assert.equal(node('send').disabled,false);node('input').value='';node('input').handlers.input();
  assert.equal(lastReader.released,true);
  const chat=node('chat');chat.scrollHeight=1500;chat.clientHeight=500;chat.scrollTop=200;
  context.scrollTestBubble=assistant;

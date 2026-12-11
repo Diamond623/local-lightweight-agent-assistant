@@ -1,4 +1,5 @@
 import base64
+import codecs
 import io
 import json
 import sys
@@ -35,6 +36,14 @@ def pdf_fixture():
 
 
 class DocumentTests(unittest.TestCase):
+    def test_full_text_and_explicit_ranges(self):
+        text = '附件内容' * 1200 + '尾部标记'
+        self.assertIn(text, documents.excerpts({'text': text}, '阅读', 7000))
+        selected = documents.excerpts({'text': text}, '读取第4801至4900字符', 400)
+        self.assertIn('尾部标记', selected)
+        self.assertLessEqual(len(selected), 400)
+        self.assertIn('范围无效', documents.excerpts({'text': text}, '第0至8字符', 400))
+
     def test_requested_pdf_page_does_not_return_other_pages(self):
         doc={'text':'【第 1 页】\n开头说明\n【第 2 页】\n付款期限是三十天\n【第 3 页】\n结束内容'}
         chosen=documents.excerpts(doc,'第2页说了什么')
@@ -42,6 +51,87 @@ class DocumentTests(unittest.TestCase):
         self.assertNotIn('开头说明',chosen);self.assertNotIn('结束内容',chosen)
         self.assertIn('未包含',documents.excerpts(doc,'第8页呢'))
         self.assertIn('结束内容',documents.excerpts(doc,'第2页说了什么\n那第3页呢'))
+
+    def test_pdf_range_and_comparison_include_only_requested_pages(self):
+        doc = {'text': '【第 1 页】\n首页\n【第 2 页】\n材料\n【第 3 页】\n步骤\n【第 4 页】\n结果'}
+        for query in ['读取第2至3页', '读取第2页到第3页', '比较第2页和第3页', '比较以下两页：\n第2页\n第3页']:
+            with self.subTest(query=query):
+                result = documents.excerpts(doc, query)
+                self.assertIn('材料', result)
+                self.assertIn('步骤', result)
+                self.assertNotIn('首页', result)
+                self.assertNotIn('结果', result)
+        result = documents.excerpts(doc, '比较第2页和第4页')
+        self.assertNotIn('步骤', result)
+        self.assertIn('结果', result)
+        result = documents.excerpts(doc, '读取第4至999999999页')
+        self.assertIn('未包含', result)
+        self.assertIn('结果', result)
+        self.assertIn('范围无效', documents.excerpts(doc, '第4至3页'))
+
+    def test_explicit_followup_replaces_old_pages_and_character_selection(self):
+        doc = {'text': '【第 1 页】\n首页\n【第 2 页】\n材料\n【第 3 页】\n步骤'}
+        previous = [{'role': 'user', 'attachment': json.dumps({
+            'id': documents.identity(doc), 'query': '对比第1页和第2页'})}]
+        for question in ['那第3页呢', '详细比较：\n第2页\n第3页', '从第10字符继续', '详细读第6至12字符']:
+            with self.subTest(question=question):
+                query = documents.retrieval_question(doc, question, previous)
+                self.assertEqual(query, question)
+        self.assertNotIn('首页', documents.excerpts(doc, documents.retrieval_question(doc, '那第3页呢', previous)))
+        inherited = documents.retrieval_question(doc, '再详细说说', previous)
+        self.assertIn('首页', documents.excerpts(doc, inherited))
+        self.assertIn('材料', documents.excerpts(doc, inherited))
+
+    def test_pdf_comparison_shares_budget_between_long_and_short_pages(self):
+        doc = {'text': '【第 2 页】\n' + '长材料' * 500 + '\n【第 4 页】\n最后的结论'}
+        result = documents.excerpts(doc, '比较第2页和第4页', 200)
+        self.assertIn('第 2 页，部分文字', result)
+        self.assertIn('长材料', result)
+        self.assertIn('第 4 页，已提取正文】\n最后的结论', result)
+        self.assertLessEqual(len(result), 200)
+
+    def test_character_continuation_hint_resumes_without_overlap(self):
+        text = ''.join(chr(0x4e00 + i) for i in range(1000))
+        first = documents.excerpts({'text': text}, '读取第1至1000字符', 250)
+        label, first_body = first.split('\n', 1)
+        hint = label.split('下次可', 1)[1].rstrip('】')
+        second = documents.excerpts({'text': text}, '读取第1至1000字符\n' + hint, 250)
+        second_body = second.split('\n', 1)[1]
+        self.assertEqual(first_body + second_body, text[:len(first_body) + len(second_body)])
+        self.assertTrue(second_body)
+
+    def test_requested_page_and_range_report_actual_coverage(self):
+        doc = {'text': '【第 1 页】\n第一段\n【第 2 页】\n\n【第 3 页】\n最后一段'}
+        self.assertIn('已提取正文', documents.excerpts(doc, '读取第1页'))
+        self.assertIn('未提取到文字', documents.excerpts(doc, '第2页'))
+        ranged = documents.excerpts(doc, '先说第1页\n再读第1至4字符')
+        self.assertIn('正文第 1—4 字符', ranged)
+        self.assertIn('已到正文末尾', documents.excerpts({'text': '结尾'}, '第1至2字符'))
+        self.assertNotIn('1—0', documents.excerpts({'text': '结尾'}, '第1至2字符', 20))
+
+    def test_word_preserves_manual_breaks_and_tabs(self):
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, 'w') as z:
+            z.writestr('word/document.xml', '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>甲</w:t><w:tab/><w:t>乙</w:t><w:br/><w:t>丙</w:t></w:r></w:p></w:body></w:document>')
+        doc = documents.extract('测试.docx', encoded(out.getvalue()))
+        self.assertEqual(doc['text'], '甲\t乙\n丙')
+
+    def test_binary_or_misencoded_text_has_readable_error(self):
+        with self.assertRaisesRegex(ValueError, 'UTF-8'):
+            documents.extract('test.txt', encoded(b'\xff'))
+        with self.assertRaisesRegex(ValueError, 'UTF-8'):
+            documents.extract('test.txt', encoded(b'a\x00b'))
+
+    def test_utf_text_with_byte_order_mark_and_gb18030(self):
+        content = '项目\t结果\r\n实验二\t鹈鹕🚲'
+        for codec, bom in [('utf-16-le', codecs.BOM_UTF16_LE), ('utf-16-be', codecs.BOM_UTF16_BE),
+                           ('utf-32-le', codecs.BOM_UTF32_LE), ('utf-32-be', codecs.BOM_UTF32_BE),
+                           ('gb18030', b'')]:
+            with self.subTest(codec=codec):
+                doc = documents.extract('结果.csv', encoded(bom + content.encode(codec)))
+                self.assertEqual(doc['text'], content)
+        with self.assertRaisesRegex(ValueError, 'UTF-8'):
+            documents.extract('损坏.txt', encoded(codecs.BOM_UTF16_LE + b'\x61'))
 
     def test_followup_inherits_topic_only_for_same_document_content(self):
         doc={'name':'合同.txt','text':'背景。'*1000+'AURORA_C51_7825 特殊协议尾部'}

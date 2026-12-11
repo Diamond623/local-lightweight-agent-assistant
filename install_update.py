@@ -13,6 +13,11 @@ import native_build
 
 FILES = (
     'assets/cosmic-field.png',
+    'assets/katex/katex.min.css', 'assets/katex/katex.min.js',
+    'assets/katex/contrib/auto-render.min.js', 'assets/katex/LICENSE',
+    *(str(path.relative_to(Path(__file__).resolve().parent)) for path in
+      sorted((Path(__file__).resolve().parent / 'assets/katex/fonts').glob('KaTeX_*'))),
+    'local_media.py', 'media_worker.py', 'download_local_media_fast.py',
     'projects.py', 'test_projects.py', 'test_projects_ui.cjs',
     'resource_monitor.py', 'test_resource_monitor.py', 'test_resources_ui.cjs',
     'system_info.py', 'test_system_info.py',
@@ -40,8 +45,6 @@ FILES = (
     'Aurora.app/Contents/Resources/Aurora.icns',
     'Aurora.app/Contents/Resources/Aurora-Icon.png',
 )
-DEFAULT_TARGET = Path.home() / 'Applications' / 'Aurora'
-
 
 def backup_file(backup, name):
     # Backup resources must not register as another launchable Aurora app.
@@ -121,7 +124,7 @@ def refresh_icon(target):
 
 def main():
     parser = argparse.ArgumentParser(description='只更新 Aurora 代码，不改动聊天、记忆、模型或桌面快捷方式。')
-    parser.add_argument('--target', type=Path, default=DEFAULT_TARGET)
+    parser.add_argument('--target', type=Path, required=True)
     args = parser.parse_args()
     try:
         with native_build.prepare(Path(__file__).resolve().parent, FILES) as prepared:

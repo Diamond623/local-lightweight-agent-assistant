@@ -9,7 +9,7 @@ import time
 
 LOCK = threading.Lock()
 CACHE = {'at': 0, 'value': None, 'key': None}
-LABELS = {'qwen35': '快速 · Qwen3.5 9B', 'gemma': '均衡 · Gemma 4 12B', 'qwen27b': '深度 · Qwen3.8 27B', 'text': '旧文字模型', 'vision': '旧视觉模型'}
+LABELS = {'moe': '稀疏 · Qwen3.5 35B-A3B', 'qwen35': '快速 · Qwen3.5 9B', 'gemma': '均衡 · Gemma 4 12B', 'qwen27b': '深度 · Qwen3.8 27B', 'text': '旧文字模型', 'vision': '旧视觉模型'}
 
 
 def command(args):

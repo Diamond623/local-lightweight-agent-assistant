@@ -1,5 +1,6 @@
 import io
 import json
+from contextlib import ExitStack
 from pathlib import Path
 import tempfile
 import threading
@@ -114,7 +115,7 @@ class StreamApiTests(unittest.TestCase):
             while not cancelled() and time.monotonic()<deadline:time.sleep(.005)
             if cancelled():raise generation.Cancelled('已停止生成')
             raise RuntimeError('test cancellation was not received')
-        with patch.object(app,'model_info',return_value='test'),patch.object(app.generation,'completion',side_effect=fake):
+        with patch.object(app,'model_info',return_value='test'),patch.object(app,'check_external_models'),patch.object(app.generation,'completion',side_effect=fake):
             with urllib.request.urlopen(self.request('chat',{'session':self.sid,'text':'解释归结法','mode':'gemma','online':True,'stream':True,'request':'this-job'}),timeout=5) as response:
                 events=[]
                 for line in response:
@@ -133,5 +134,64 @@ class StreamApiTests(unittest.TestCase):
         self.assertIn('已记住',events[-1]['answer'])
         self.assertEqual(len(self.post('messages',{'session':self.sid})),2)
         self.assertEqual(len(self.post('memories',{})),1)
+
+    def test_parallel_streams_and_queue_cancel_are_isolated(self):
+        other = self.post('new', {'conversation_mode': 'work'})['id']
+        queued = self.post('new', {})['id']
+        waiting = self.post('new', {})['id']
+        finish_first = threading.Event()
+
+        def fake(url, payload, emit, cancelled, timeout=240):
+            prompt = payload['messages'][-1]['content']
+            emit({'type': 'delta', 'text': prompt})
+            if prompt == '问题一':
+                self.assertTrue(finish_first.wait(5))
+            elif prompt == '问题二':
+                deadline = time.monotonic() + 5
+                while not cancelled() and time.monotonic() < deadline:
+                    time.sleep(.02)
+                self.assertTrue(cancelled())
+                raise generation.Cancelled('已停止生成')
+            return {'choices': [{'message': {'content': prompt+'的答案'}, 'finish_reason': 'stop'}]}
+
+        def open_stream(sid, prompt, model='gemma', mode='chat'):
+            return urllib.request.urlopen(self.request('chat', {'session': sid, 'text': prompt,
+                'mode': model, 'conversation_mode': mode, 'request': prompt, 'stream': True}), timeout=6)
+
+        def until(stream, predicate):
+            for line in stream:
+                event = json.loads(line)
+                if predicate(event):
+                    return event
+            self.fail('Stream ended before the expected event')
+
+        with patch.object(app,'model_info',return_value='fixture'), patch.object(app,'start_model'), \
+                patch.object(app,'port_in_use',return_value=False), \
+                patch.object(app.generation,'completion',side_effect=fake), ExitStack() as streams:
+            first = streams.enter_context(open_stream(self.sid, '问题一'))
+            self.assertEqual(until(first, lambda e:e['type']=='delta')['text'], '问题一')
+            try:
+                second = streams.enter_context(open_stream(other, '问题二', mode='work'))
+                self.assertEqual(until(second, lambda e:e['type']=='delta')['text'], '问题二')
+                with self.assertRaises(urllib.error.HTTPError) as rejected:
+                    open_stream(other, '同一对话重复发送', mode='work')
+                rejected.exception.close()
+                third = streams.enter_context(open_stream(queued, '换模型查询', 'qwen35'))
+                self.assertTrue(until(third, lambda e:e.get('queued'))['queued'])
+                fourth = streams.enter_context(open_stream(waiting, '等待中的问题', 'qwen35'))
+                self.assertTrue(until(fourth, lambda e:e.get('queued'))['queued'])
+                self.assertFalse(self.post('cancel', {'session': waiting, 'request': '问题一'})['cancelled'])
+                self.assertTrue(self.post('cancel', {'session': waiting, 'request': '等待中的问题'})['cancelled'])
+                self.assertTrue(until(fourth, lambda e:e['type']=='error')['cancelled'])
+                self.assertTrue(self.post('cancel', {'session': other, 'request': '问题二'})['cancelled'])
+                self.assertTrue(until(second, lambda e:e['type']=='error')['cancelled'])
+                self.assertTrue(app.CHAT_LOCK.locked())
+            finally:
+                finish_first.set()
+            self.assertEqual(until(first, lambda e:e['type']=='result')['answer'], '问题一的答案')
+            self.assertEqual(until(third, lambda e:e['type']=='result')['answer'], '换模型查询的答案')
+        self.assertEqual([row['content'] for row in self.post('messages', {'session': self.sid})], ['问题一', '问题一的答案'])
+        self.assertEqual(self.post('messages', {'session': other}), [])
+        self.assertEqual(self.post('messages', {'session': waiting}), [])
 
 if __name__=='__main__':unittest.main()

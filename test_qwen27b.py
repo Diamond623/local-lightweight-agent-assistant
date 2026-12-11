@@ -41,12 +41,12 @@ class Qwen27BTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError,'8084'):app.start_model('qwen27b')
             launch.assert_not_called()
 
-    def test_launch_uses_existing_blob_metal_and_8192_context(self):
+    def test_launch_uses_existing_blob_metal_and_12288_context(self):
         with tempfile.TemporaryDirectory() as tmp:
             old=Mock();old.poll.return_value=None
             with patch.object(app,'DATA',Path(tmp)),patch.object(app,'LLAMA','/usr/bin/true'),patch.object(app,'PROCESSES',{'gemma':old}),patch.object(app,'port_in_use',return_value=False),patch.object(app,'model_info',return_value=None),patch.object(app,'qwen27b_available',return_value=True),patch.object(app.subprocess,'Popen') as launch:
                 app.start_model('qwen27b');args=launch.call_args.args[0]
-                for flag,value in [('-c','8192'),('-ngl','99'),('--parallel','1'),('--alias','aurora-qwen27b'),('-m',str(app.QWEN27B_MODEL)),('-fa','on')]:self.assertEqual(args[args.index(flag)+1],value)
+                for flag,value in [('-c','12288'),('-ngl','99'),('--parallel','1'),('--alias','aurora-qwen27b'),('-m',str(app.QWEN27B_MODEL)),('-fa','on')]:self.assertEqual(args[args.index(flag)+1],value)
                 self.assertNotIn('--mmproj',args);self.assertNotIn('-hf',args);old.terminate.assert_called_once()
                 self.assertEqual(args[args.index('--reasoning-budget')+1],'1024')
                 self.assertIn('{"enable_thinking":true}',args)

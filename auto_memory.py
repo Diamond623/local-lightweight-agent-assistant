@@ -73,11 +73,22 @@ def eligible(text):
 def item(key,value,evidence):return {'key':key,'value':value.strip(),'evidence':evidence.strip(),'confidence':1.0}
 
 
+# Anchor at a clause boundary so reported speech and negations cannot
+# become a positive name preference, even if an extractor quotes a substring.
+NAME_STATEMENT = re.compile(
+    r'(?:^|(?<=[，,。.!！；;\n]))\s*(?:现在|以后|今后|更正|其实)?'
+    r'(?:我让你以后|请你|请|你可以|你)?'
+    r'(?P<statement>(?:我叫|我的名字是|称呼我为|称呼我|叫我)[：:\s]*'
+    r'(?P<name>[\w·-]{1,20}?))(?:就好|即可|就行)?'
+    r'(?=[，,。.!！；;\s]|$)'
+)
+
+
 def rules(text):
     """Fast explicit self reports, also useful for migrating old manual notes."""
-    result=[]
+    name = NAME_STATEMENT.search(text)
+    result = [item('profile.name', name['name'], name['statement'])] if name else []
     patterns=[
-      ('profile.name',r'(?:我叫|我的名字是|称呼我为|称呼我|叫我)[：:\s]*([\w·-]{1,20})'),
       ('profile.school',r'(?:我的学校是|我就读于|我在读的学校是|我的大学是)[：:\s]*([^，。；;\n]{2,50})'),
       ('profile.major',r'(?:我的专业是|我读的专业是|我学的是)[：:\s]*([^，。；;\n]{2,40})'),
       ('preference.language',r'(?:以后|今后|接下来|请)?(?:都)?用(中文|英文|英语|汉语)(?:回答|回复|交流|讲解)?'),
@@ -115,6 +126,9 @@ def valid(text,candidate):
     if not 1<=len(value)<=160 or not 3<=len(evidence)<=300 or evidence not in text or value not in evidence:return False
     if isinstance(confidence,bool) or not isinstance(confidence,(int,float)) or not .9<=confidence<=1:return False
     if not SELF.search(evidence) or SENSITIVE.search(evidence) or UNTRUSTED.search(evidence):return False
+    if key == 'profile.name':
+        return any(match['name'] == value and match['statement'] in evidence
+                   for match in NAME_STATEMENT.finditer(text))
     # A slot needs an explicit anchor, not just a model's confidence score.
     anchors={'profile.name':r'我叫|我的名字|称呼我|叫我','profile.school':r'学校|大学|就读|在读',
       'profile.major':r'专业|我学的是','profile.role':r'我是|我的身份',

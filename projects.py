@@ -318,8 +318,8 @@ def api(db,base,action,obj):
         db.execute('DELETE FROM project_sessions WHERE session_id=?',(int(obj['session']),));return {'ok':True}
     pid=int(obj['project']);p=project(db,pid)
     if action=='new-chat':
-        cur=db.execute('INSERT INTO sessions(title,created) VALUES(?,?)',(p['name'][:80],time.strftime('%Y-%m-%dT%H:%M:%S')))
-        sid=cur.lastrowid
+        import app
+        sid=app.create_session(db,p['name'][:80],app.session_mode(obj))
         db.execute('INSERT INTO project_sessions VALUES(?,?)',(sid,pid))
         return {'id':sid}
     if action=='bind':

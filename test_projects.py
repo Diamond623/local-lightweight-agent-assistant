@@ -10,7 +10,9 @@ class ProjectTests(unittest.TestCase):
  def setUp(self):
   self.temp=tempfile.TemporaryDirectory();self.base=Path(self.temp.name)
   self.db=sqlite3.connect(self.base/'test.sqlite3');self.db.row_factory=sqlite3.Row
-  self.db.execute('CREATE TABLE sessions(id INTEGER PRIMARY KEY,title TEXT,created TEXT)');self.db.execute('INSERT INTO sessions(id) VALUES(1)');projects.setup(self.db)
+  self.db.execute("CREATE TABLE sessions(id INTEGER PRIMARY KEY,title TEXT,created TEXT,conversation_mode TEXT DEFAULT 'chat')")
+  self.db.execute('CREATE TABLE preferences(key TEXT PRIMARY KEY,value TEXT)')
+  self.db.execute('INSERT INTO sessions(id) VALUES(1)');projects.setup(self.db)
   self.pid=projects.api(self.db,self.base,'create',{'name':'实验'})['id'];self.api('bind',session=1);self.db.commit()
  def tearDown(self):self.db.close();self.temp.cleanup()
  def api(self,action,**obj):return projects.api(self.db,self.base,action,{'project':self.pid,**obj})
