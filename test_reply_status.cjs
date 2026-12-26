@@ -59,7 +59,7 @@ async function earlyStops() {
     if (url === '/api/sessions') return sidebar.promise;
     throw Error('Unexpected route: ' + url);
   };
-  node('input').value = '今天天气怎么样';
+  node('input').value = '附近的餐厅';
   node('online').checked = true;
   const locating = node('send').onclick();
   assert.match(node('chat').children.at(-1)._statusElement.textContent, /获取本次位置/);
@@ -67,7 +67,7 @@ async function earlyStops() {
   await nextTick();
   assert.equal(node('send').disabled, false, 'Stopping location must release the composer immediately');
   await locating;
-  assert.equal(node('input').value, '今天天气怎么样');
+  assert.equal(node('input').value, '附近的餐厅');
   location.resolve({city: '虚构城市'});
   await nextTick();
   assert.equal(calls.length, 0, 'A late location must not send the stopped question');
@@ -145,6 +145,15 @@ const watchdog = setTimeout(() => {throw Error('The chat controls did not settle
   assert.equal(third._statusElement.hidden, true);
   assert.match(third._rawText, /测试连接失败/);
   await earlyStops();
+  let delivered=false;
+  context.fetch=async url=>url==='/api/chat'?{ok:true,body:{getReader:()=>({
+    async read(){if(delivered)throw Error('连接尾部断开');delivered=true;return {done:false,value:encode({type:'result',answer:'已保存的完整回复'})}},
+    async cancel(){},releaseLock(){}
+  })}}:json([]);
+  node('input').value='确认末尾断流';
+  await node('send').onclick();
+  assert.equal(node('chat').children.at(-1)._rawText,'已保存的完整回复');
+  assert.equal(node('input').value,'');
   context.fetch = async url => url === '/api/chat'
     ? {ok: true, text: async () => JSON.stringify({type: 'result', answer: '完整回复'}) + '\n'}
     : json([]);

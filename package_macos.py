@@ -14,16 +14,20 @@ RUNTIME = (
     'app.py', 'local_media.py', 'media_worker.py', 'download_local_media_fast.py', 'account_client.py', 'agent.py', 'auth.py', 'auto_memory.py',
     'conversation.py', 'daily_briefing.py', 'data_paths.py', 'desktop_control.py',
     'documents.py', 'generation.py', 'memory_engine.py', 'memory_worker.py',
-    'projects.py', 'resource_monitor.py', 'scheduled_tasks.py', 'search_plan.py',
-    'weather.py', 'websearch.py', 'welcome.py', 'index.html', 'login.html',
+    'humanities.py', 'dialogue_voice.py', 'dialogue_rhythm.py', 'chat_lora.py', 'system_info.py', 'local_clock.py',
+    'resources/humanities/voice/voice.json', 'resources/humanities/voice/rhythm.json', 'resources/humanities/voice/readings.json',
+    *(f'resources/humanities/fushengliuji/{name}' for name in ('01.txt','02.txt','03.txt','04.txt','sources.json')),
+    'office_tools.py', 'office_render.py', 'office-requirements.txt', 'Prepare-Office.command',
+    'projects.py', 'task_flow.py', 'project_tests.py', 'resource_monitor.py', 'scheduled_tasks.py', 'search_plan.py',
+    'weather.py', 'mac_weather.py', 'web_weather.py', 'weather_stations.py', 'weather_stations.tsv',
+    'world_weather.py', 'world_cities.py', 'world_cities.tsv',
+    'websearch.py', 'welcome.py', 'index.html', 'login.html',
     'admin.html', 'PDFRead', 'AuroraDesktop', 'Desktop.swift',
     'DesktopControl.swift', 'PDFRead.swift', 'Start.command',
     'Download-Model.command', 'download_model.py',
     'Prepare-Documents.command', 'Clean-Unused-Models.command',
     'cleanup_unused_models.py', 'Install-Daily-Briefing.command',
-    'install_briefing.py', 'humanities.py', 'system_info.py',
-    'Download-Sparse-Model.command', 'download_sparse_model.py', 'download_local_media.py',
-    *(str(p.relative_to(ROOT)) for p in sorted((ROOT / 'resources/humanities/fushengliuji').glob('*')) if p.is_file()),
+    'install_briefing.py', 'local.aurora.daily-briefing.plist',
 )
 GUIDE = '''Aurora · macOS 安装说明
 
@@ -31,7 +35,8 @@ GUIDE = '''Aurora · macOS 安装说明
 2. 本软件适用于 Apple Silicon Mac。需要本机已安装 /opt/homebrew/bin/python3 和 /opt/homebrew/bin/llama-server；首次启动前请确保已安装 llama.cpp 并准备所选模型。
 3. 双击 Aurora 文件夹中的 Aurora.app。若 macOS 阻止打开，请在系统设置 → 隐私与安全性检查来源。此构建为本地临时签名，未做 Apple 公证。
 4. 文档与对话可正常使用；模型推理需与本机对应权重配套。压缩包不含模型，请按应用界面的模型提示准备；联网功能需可用网络。
-5. 账号、对话和长期记忆默认保存在当前用户的 ~/Library/Application Support/Aurora；如果原设备已指定桌面 Aurora Memory，旧数据继续留在原位置。分发包不会携带任何原用户的数据。
+5. 需要从对话生成 Word、PDF、PPT 时，双击 Prepare-Office.command 安装独立的排版组件。首次安装需联网，此后可以离线使用。
+6. 账号、对话和长期记忆默认保存在当前用户的 ~/Library/Application Support/Aurora；如果原设备已指定桌面 Aurora Memory，旧数据继续留在原位置。分发包不会携带任何原用户的数据。
 
 不要把本文件夹中的 app.py 单独移到别处；Aurora.app 与代码、assets 必须同处一个 Aurora 文件夹。不同 Mac 的模型权重不随安装包转移。
 '''

@@ -18,13 +18,17 @@ FILES = (
     *(str(path.relative_to(Path(__file__).resolve().parent)) for path in
       sorted((Path(__file__).resolve().parent / 'assets/katex/fonts').glob('KaTeX_*'))),
     'local_media.py', 'media_worker.py', 'download_local_media_fast.py',
-    'projects.py', 'test_projects.py', 'test_projects_ui.cjs',
+    'office_tools.py', 'office_render.py', 'test_office.py', 'test_office_ui.cjs', 'office-requirements.txt', 'Prepare-Office.command',
+    'projects.py', 'task_flow.py', 'project_tests.py', 'test_task_flow.py', 'test_task_ui.cjs', 'test_projects.py', 'test_projects_ui.cjs',
     'resource_monitor.py', 'test_resource_monitor.py', 'test_resources_ui.cjs',
     'system_info.py', 'test_system_info.py',
+    'weather_stations.py', 'weather_stations.tsv', 'test_weather_stations.py',
+    'world_weather.py', 'world_cities.py', 'world_cities.tsv',
+    'test_world_weather.py', 'test_world_cities.py', 'test_world_intent.py',
     'data_paths.py', 'test_state_persistence.py',
     'desktop_control.py', 'DesktopControl.swift', 'AuroraDesktop', 'test_desktop_control.py',
     'agent.py', 'test_agent.py', 'test_agent_ui.cjs',
-    'test_local_model.py', 'test_navigation_ui.cjs', 'test_qwen27b.py', 'test_qwen27b_ui.cjs',
+    'test_local_model.py', 'test_navigation_ui.cjs', 'test_qwen27b.py', 'test_gptoss.py', 'test_moe.py', 'test_qwen27b_ui.cjs',
     'cleanup_unused_models.py', 'Clean-Unused-Models.command', 'test_cleanup_unused_models.py',
     'auto_memory.py', 'memory_worker.py', 'test_auto_memory.py',
     'native_build.py', 'test_native_build.py',
@@ -32,10 +36,14 @@ FILES = (
     'auth.py', 'login.html', 'test_auth.py',
     'welcome.py', 'test_welcome.py',
     'scheduled_tasks.py', 'daily_briefing.py', 'install_briefing.py', 'Install-Daily-Briefing.command', 'test_briefing.py',
-    'app.py', 'conversation.py', 'generation.py', 'memory_engine.py', 'local_clock.py', 'test_local_clock.py',
-    'websearch.py', 'search_plan.py', 'weather.py', 'documents.py', 'index.html',
+    'humanities.py', 'test_humanities.py', 'dialogue_voice.py', 'test_dialogue_voice.py', 'train_voice.py',
+    'resources/humanities/voice/readings.json', 'resources/humanities/voice/dialogue.tsv',
+    'resources/humanities/voice/voice.json', 'resources/humanities/voice/second.tsv',
+    'resources/humanities/voice/rhythm.json', 'dialogue_rhythm.py', 'train_rhythm.py', 'test_dialogue_rhythm.py',
+    'chat_lora.py', 'test_chat_lora.py', 'app.py', 'conversation.py', 'generation.py', 'memory_engine.py', 'local_clock.py', 'test_local_clock.py',
+    'websearch.py', 'search_plan.py', 'weather.py', 'mac_weather.py', 'web_weather.py', 'documents.py', 'index.html',
     'README.md', 'install_update.py', 'Apply-Update.command',
-    'test_logic.py', 'test_documents.py', 'test_download.py', 'test_weather.py',
+    'test_logic.py', 'test_documents.py', 'test_download.py', 'test_weather.py', 'test_mac_weather.py', 'test_web_weather.py',
     'test_websearch.py', 'test_conversation.py', 'test_generation.py',
     'test_update.py', 'test_attachments.cjs', 'test_chat_ui.cjs', 'test_ui_server.py',
     'test_chat_integration.cjs', 'run_ui_integration.py',
@@ -45,6 +53,8 @@ FILES = (
     'Aurora.app/Contents/Resources/Aurora.icns',
     'Aurora.app/Contents/Resources/Aurora-Icon.png',
 )
+DEFAULT_TARGET = Path('/Users/carol/Documents/Codex/2026-10-23/new-chat-4/Aurora')
+
 
 def backup_file(backup, name):
     # Backup resources must not register as another launchable Aurora app.
@@ -124,7 +134,7 @@ def refresh_icon(target):
 
 def main():
     parser = argparse.ArgumentParser(description='只更新 Aurora 代码，不改动聊天、记忆、模型或桌面快捷方式。')
-    parser.add_argument('--target', type=Path, required=True)
+    parser.add_argument('--target', type=Path, default=DEFAULT_TARGET)
     args = parser.parse_args()
     try:
         with native_build.prepare(Path(__file__).resolve().parent, FILES) as prepared:
